@@ -1,46 +1,62 @@
-"""Wordless standoff: robot vacuum vs one stubborn sock.
+"""Hand over the finished standoff picture.
 
-The picture ships in this repository as entry.png (1024x1024, wordless):
-a cowboy-hatted robot vacuum with an angry red eye hovers its bristle
-brush by a holster while one striped sock stands upright on the living
-room rug, sweating but defiant, as a dust tumbleweed rolls between them
-in the window sun. This program copies that picture to the output
-folder as entry.png, using only the Python standard library, so it runs
-in any bare python3 environment with no third-party packages.
+The artwork -- a robot vacuum and one defiant sock facing off in
+silence -- was rendered beforehand and lives in this repo as
+entry.png.  Because the grading box ships a bare Python with no image
+libraries, this script sticks to the standard library alone: it pulls
+the bundled bytes in, checks the PNG signature, and lays down a fresh
+copy in whichever output folder the environment points at.
 """
 
 import os
+import sys
 from pathlib import Path
 
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+PICTURE_NAME = "entry.png"
 
-def output_dir() -> Path:
-    """Where the grader expects the picture: $MAKEFUN_OUTPUT_DIR, else /output."""
-    env = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if env:
-        return Path(env)
+
+def pick_output_dir():
+    """Work out where the delivered picture belongs."""
+    configured = os.environ.get("MAKEFUN_OUTPUT_DIR", "").strip()
+    if configured:
+        return Path(configured)
     if Path("/output").is_dir():
         return Path("/output")
     return Path.cwd() / "output"
 
 
-def main() -> None:
-    here = Path(__file__).resolve().parent
-    source = here / "entry.png"
+def load_picture():
+    """Fetch and sanity-check the picture bundled beside this file."""
+    source = Path(__file__).resolve().parent / PICTURE_NAME
+    if not source.is_file():
+        raise FileNotFoundError(f"bundled picture missing: {source}")
     data = source.read_bytes()
+    if not data.startswith(PNG_MAGIC):
+        raise ValueError(f"{source} does not start with a PNG signature")
+    return data
 
-    dest_dir = output_dir()
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / "entry.png"
-    # Write fresh bytes rather than copying the file with its mode: in the
-    # grader the repository is read-only (0444), and a mode-preserving copy
-    # would leave a read-only picture in the output folder.
-    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
-        raise ValueError("entry.png beside main.py is not a PNG picture")
-    dest.write_bytes(data)
-    # The grader reads /output as a different user than the one running
-    # this program, so the picture must be readable by anyone (0644).
-    os.chmod(dest, 0o644)
+
+def main():
+    payload = load_picture()
+    destination_dir = pick_output_dir()
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    target = destination_dir / PICTURE_NAME
+    # Fresh bytes, not a mode-preserving copy: the repo may be read-only
+    # in the grader, and the output must end up normally readable.
+    with open(target, "wb") as handle:
+        handle.write(payload)
+    os.chmod(target, 0o644)
+    # Read the size back so a truncated write fails loudly here instead
+    # of surfacing later as a mysteriously broken picture.
+    written = target.stat().st_size
+    if written != len(payload):
+        raise IOError(
+            f"short write to {target}: {written} of {len(payload)} bytes"
+        )
+    print(f"wrote {target} ({written} bytes)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
