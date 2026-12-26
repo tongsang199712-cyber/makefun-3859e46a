@@ -6,6 +6,11 @@ entry.png.  Because the grading box ships a bare Python with no image
 libraries, this script sticks to the standard library alone: it pulls
 the bundled bytes in, checks the PNG signature, and lays down a fresh
 copy in whichever output folder the environment points at.
+
+Output contract: the destination folder is $MAKEFUN_OUTPUT_DIR when
+set, else /output when that exists, else ./output; the file is always
+named entry.png, written byte-for-byte, chmod 0644, and size-checked
+after writing so a truncated copy fails loudly instead of silently.
 """
 
 import os
